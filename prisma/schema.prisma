@@ -1,0 +1,258 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id                String             @id @default(uuid())
+  name              String
+  slug              String             @unique
+  logoUrl           String?
+  createdAt         DateTime           @default(now())
+  updatedAt         DateTime           @updatedAt
+  departments       Department[]
+  users             User[]
+  articles          KnowledgeArticle[]
+  categories        Category[]
+  policies          Policy[]
+  sops              SOP[]
+  courses           Course[]
+  patientEducations PatientEducation[]
+  chats             AIChat[]
+  auditLogs         AuditLog[]
+  searchHistories   SearchHistory[]
+}
+
+model Department {
+  id             String             @id @default(uuid())
+  name           String
+  slug           String
+  orgId          String
+  organization   Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  users          User[]
+  policies       Policy[]
+  sops           SOP[]
+  courses        Course[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@unique([orgId, slug])
+}
+
+model User {
+  id              String             @id @default(uuid())
+  email           String             @unique
+  passwordHash    String
+  name            String
+  role            String             // ADMIN, DOCTOR, NURSE, STAFF
+  status          String             @default("ACTIVE") // ACTIVE, SUSPENDED
+  orgId           String
+  organization    Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  departmentId    String?
+  department      Department?        @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  articles        KnowledgeArticle[] @relation("Author")
+  createdPolicies Policy[]           @relation("PolicyCreator")
+  approvedPolicies Policy[]          @relation("PolicyApprover")
+  createdSops     SOP[]              @relation("SopCreator")
+  createdCourses  Course[]           @relation("CourseCreator")
+  certificates    Certificate[]
+  chats           AIChat[]
+  auditLogs       AuditLog[]
+  searchHistories SearchHistory[]
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @updatedAt
+}
+
+model Category {
+  id           String             @id @default(uuid())
+  name         String
+  slug         String
+  description  String?
+  orgId        String
+  organization Organization       @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  articles     KnowledgeArticle[]
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+
+  @@unique([orgId, slug])
+}
+
+model KnowledgeArticle {
+  id           String       @id @default(uuid())
+  title        String
+  content      String
+  isDraft      Boolean      @default(true)
+  tags         String       // Comma separated tags
+  viewCount    Int          @default(0)
+  usefulCount  Int          @default(0)
+  unusefulCount Int         @default(0)
+  orgId        String
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  categoryId   String
+  category     Category     @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  authorId     String
+  author       User         @relation("Author", fields: [authorId], references: [id], onDelete: Restrict)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model Policy {
+  id             String      @id @default(uuid())
+  title          String
+  content        String
+  code           String      // Policy code e.g. POL-101
+  version        String      @default("1.0")
+  status         String      @default("DRAFT") // DRAFT, PENDING, ACTIVE, EXPIRED
+  reviewDate     DateTime
+  orgId          String
+  organization   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  departmentId   String?
+  department     Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  creatorId      String
+  creator        User        @relation("PolicyCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  approverId     String?
+  approver       User?       @relation("PolicyApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+}
+
+model SOP {
+  id             String      @id @default(uuid())
+  title          String
+  content        String      // Rich operating procedure content
+  code           String      // SOP-202
+  version        String      @default("1.0")
+  status         String      @default("DRAFT") // DRAFT, ACTIVE, DEPRECATED
+  orgId          String
+  organization   Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  departmentId   String?
+  department     Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  creatorId      String
+  creator        User        @relation("SopCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+}
+
+model Course {
+  id             String        @id @default(uuid())
+  title          String
+  description    String
+  coverImage     String?
+  estimatedTime  String        // e.g. "45 mins", "2 hours"
+  orgId          String
+  organization   Organization  @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  departmentId   String?
+  department     Department?   @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  creatorId      String
+  creator        User          @relation("CourseCreator", fields: [creatorId], references: [id], onDelete: Restrict)
+  lessons        Lesson[]
+  quizzes        Quiz[]
+  certificates   Certificate[]
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+}
+
+model Lesson {
+  id        String   @id @default(uuid())
+  title     String
+  content   String   // Lesson details
+  videoUrl  String?  // Optional video link
+  order     Int
+  courseId  String
+  course    Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Quiz {
+  id           String         @id @default(uuid())
+  title        String
+  courseId     String
+  course       Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  passingScore Int            @default(70) // Percentage required to pass
+  questions    QuizQuestion[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+}
+
+model QuizQuestion {
+  id                 String @id @default(uuid())
+  question           String
+  optionsJson        String // JSON string array of options
+  correctAnswerIndex Int
+  quizId             String
+  quiz               Quiz   @relation(fields: [quizId], references: [id], onDelete: Cascade)
+}
+
+model Certificate {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  courseId     String
+  course       Course   @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  serialNumber String   @unique
+  issuedAt     DateTime @default(now())
+  expiresAt    DateTime?
+}
+
+model PatientEducation {
+  id           String       @id @default(uuid())
+  title        String
+  contentJson  String       // Patient-friendly description, FAQs, recover tips
+  specialty    String       // Pediatrics, Radiology, Dental, etc.
+  language     String       @default("English") // English, Spanish, Arabic, Urdu, French
+  isApproved   Boolean      @default(false)
+  orgId        String
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+}
+
+model AIChat {
+  id           String          @id @default(uuid())
+  title        String          @default("New Chat")
+  orgId        String
+  organization Organization    @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     AIChatMessage[]
+  createdAt    DateTime        @default(now())
+  updatedAt    DateTime        @updatedAt
+}
+
+model AIChatMessage {
+  id        String   @id @default(uuid())
+  chatId    String
+  chat      AIChat   @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  message   String
+  role      String   // user, assistant
+  createdAt DateTime @default(now())
+}
+
+model AuditLog {
+  id           String       @id @default(uuid())
+  action       String       // e.g. CREATE_POLICY, PASS_QUIZ, SEARCH
+  details      String
+  orgId        String
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  timestamp    DateTime     @default(now())
+}
+
+model SearchHistory {
+  id           String       @id @default(uuid())
+  query        String
+  userId       String
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  orgId        String
+  organization Organization @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  timestamp    DateTime     @default(now())
+}
